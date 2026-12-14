@@ -1,508 +1,862 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import {
-  Avatar,
-  Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  IconButton,
-  InputAdornment,
-  LinearProgress,
+  Tabs,
   Tab,
   Table,
   TableBody,
   TableCell,
+  TableContainer,
   TableHead,
-  TablePagination,
   TableRow,
-  Tabs,
+  Paper,
+  TablePagination,
+  Box,
   TextField,
+  InputAdornment,
+  IconButton,
+  Chip,
+  Avatar,
   Tooltip,
+  Modal,
 } from "@mui/material";
+
 import {
-  AddRounded,
-  ArrowDownwardRounded,
-  ArrowUpwardRounded,
-  BlockRounded,
-  CheckCircleOutline,
+  Search,
+  Block,
+  CheckCircle,
+  ArrowUpward,
+  ArrowDownward,
+  Person,
+  Email,
+  Phone,
+  Lock,
+  Visibility,
+  VisibilityOff,
+  Add,
   Close,
-  ForwardToInboxOutlined,
-  PeopleOutline,
-  SearchRounded,
+  Message,
 } from "@mui/icons-material";
-import { useTranslation } from "react-i18next";
 
-import "../styles/dataTable.css";
-
-import * as AppConst from "../../const/const";
 import {
   getAllUsers,
   get_token,
-  registerUser,
   updateUserStatus,
+  getMyData,
+  registerUser,
 } from "../../services/authService";
-import { useAuth } from "../../context/AuthContext";
-import { useNotify } from "../../context/NotifyContext";
-import useDebounce from "../../hooks/useDebounce";
-import { shareOrCopy } from "../../utils/share";
-import {
-  isEmail,
-  isName,
-  isPhone,
-  isStrongPassword,
-} from "../../utils/validation";
-import AdminLayout from "../common/AdminLayout";
-import StatusChip from "../common/StatusChip";
-import EmptyState from "../common/EmptyState";
-import PasswordField from "../common/PasswordField";
-import ConfirmDialog from "../common/ConfirmDialog";
-import { PasswordRules } from "./SignUp";
+import * as AppConst from "../../const/const";
 
-const STATUS_TABS = ["active", "pending", "suspended"];
+import LoadingSpinner from "./LoadingSpinner";
+import CustomSnackbar from "./CustomSnackbar";
 
-const emptyAdmin = {
-  first_name: "",
-  last_name: "",
-  email: "",
-  phone: "",
-  password: "",
-  confirmPassword: "",
+import "../styles/allUsers.css";
+
+import { useTranslation } from "react-i18next";
+
+const statusTabs = ["active", "pending", "suspended"];
+
+// ================= DEBOUNCE =================
+const useDebounce = (value, delay) => {
+  const [debounced, setDebounced] = useState(value);
+
+  useEffect(() => {
+    const handler = setTimeout(() => setDebounced(value), delay);
+    return () => clearTimeout(handler);
+  }, [value, delay]);
+
+  return debounced;
 };
 
 const AllUsers = () => {
-  const { t } = useTranslation();
-  const notify = useNotify();
-  const { user: me } = useAuth();
+  const { t, i18n } = useTranslation();
+  const [tabIndex, setTabIndex] = useState(0);
 
-  const [tab, setTab] = useState(0);
   const [users, setUsers] = useState([]);
   const [total, setTotal] = useState(0);
+
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
+
   const [search, setSearch] = useState("");
-  const debouncedSearch = useDebounce(search.trim(), 450);
-  const [sort, setSort] = useState({ field: "created_at", order: "desc" });
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const debouncedSearch = useDebounce(search, 500);
 
-  const [suspendUser, setSuspendUser] = useState(null);
-  const [adminOpen, setAdminOpen] = useState(false);
-  const [admin, setAdmin] = useState(emptyAdmin);
-  const [adminSubmitted, setAdminSubmitted] = useState(false);
+  const [sortField, setSortField] = useState("created_at");
+  const [sortOrder, setSortOrder] = useState("desc");
 
-  // Changing tab/search/size returns to the first page (tabs didn't before)
-  useEffect(() => setPage(0), [debouncedSearch, tab, rowsPerPage, sort]);
+  const [loading, setLoading] = useState(false);
 
+  const [myData, setMyData] = useState([null]);
+
+  const [snackbar, setSnackbar] = useState({
+    open: false,
+    message: "",
+    severity: "success",
+  });
+
+  // Handle Snackbar Close
+  const handleClose = () => {
+    setSnackbar((prev) => ({ ...prev, open: false }));
+  };
+
+  // ================= FETCH =================
   const fetchUsers = useCallback(async () => {
-    setLoading(true);
-    const token = await get_token();
-    const res = await getAllUsers(token, {
-      page: page + 1,
-      limit: rowsPerPage,
-      status: STATUS_TABS[tab],
-      search: debouncedSearch,
-      sortField: sort.field,
-      sortOrder: sort.order,
-    });
-    if (res.success) {
-      setUsers(res.data);
-      setTotal(res.total);
-    } else {
-      notify(t("all_users_page.load_error"), "error");
+    try {
+      const token = await get_token();
+      const myData = await getMyData();
+
+      setMyData(myData);
+
+      setLoading(true);
+
+      const res = await getAllUsers(token, {
+        page: page + 1,
+        limit: rowsPerPage,
+        status: statusTabs[tabIndex],
+        search: debouncedSearch,
+        sortField,
+        sortOrder,
+      });
+
+      if (res.success) {
+        setUsers(res.data);
+        setTotal(res.total);
+      } else {
+        setSnackbar({
+          open: true,
+          message: t("all_users_page.load_error"),
+          severity: "error",
+        });
+      }
+    } catch (err) {
+      setSnackbar({
+        open: true,
+        message: t("all_users_page.load_error"),
+        severity: "error",
+      });
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
-  }, [page, rowsPerPage, tab, debouncedSearch, sort, notify, t]);
+  }, [page, rowsPerPage, tabIndex, debouncedSearch, sortField, sortOrder, t]);
 
   useEffect(() => {
     fetchUsers();
   }, [fetchUsers]);
 
-  /* ================= STATUS ================= */
-  const changeStatus = async (u, status) => {
-    setBusy(true);
-    const token = await get_token();
-    const res = await updateUserStatus(token, u.id, u.email, status);
-    setBusy(false);
-    setSuspendUser(null);
+  // ================= ACTIONS =================
+  const handleStatusChange = async (userId, email, status) => {
+    try {
+      const token = await get_token();
+      setLoading(true);
 
-    if (res.success) {
-      notify(t("all_users_page.status_change_success"));
+      const res = await updateUserStatus(token, userId, email, status);
+
+      if (res.success) {
+        setSnackbar({
+          open: true,
+          message: t("all_users_page.status_change_success"),
+          severity: "success",
+        });
+      } else {
+        setSnackbar({
+          open: true,
+          message: t("all_users_page.status_change_error"),
+          severity: "error",
+        });
+      }
+    } catch (err) {
+      setSnackbar({
+        open: true,
+        message: t("all_users_page.status_change_server_error"),
+        severity: "error",
+      });
+    } finally {
       fetchUsers();
-    } else {
-      notify(res.message || t("all_users_page.status_change_error"), "error");
     }
   };
 
-  const toggleSort = (field) =>
-    setSort((s) => ({
-      field,
-      order: s.field === field && s.order === "asc" ? "desc" : "asc",
-    }));
-
-  /* ================= REMINDER ================= */
-  const sendReminder = async (u) => {
-    const url = `${AppConst.FRONTEND_BASE_URL}verify/${u.email_verification_token}`;
-    const text = t("all_users_page.reminder_message", {
-      name: u.first_name || "",
-    });
-    const result = await shareOrCopy({
-      url,
-      title: t("all_users_page.share_email_title"),
-      text,
-    });
-    if (result === "copied") notify(t("all_users_page.reminder_copied"));
-    if (result === "failed") notify(t("share_component.failed_copy"), "error");
+  // ================= SORT =================
+  const handleSort = (field) => {
+    const isAsc = sortField === field && sortOrder === "asc";
+    setSortOrder(isAsc ? "desc" : "asc");
+    setSortField(field);
   };
 
-  /* ================= ADD ADMIN ================= */
-  const adminErrors = {
-    first_name: !isName(admin.first_name),
-    last_name: !isName(admin.last_name),
-    email: !isEmail(admin.email),
-    phone: !isPhone(admin.phone),
-    password: !isStrongPassword(admin.password),
-    confirmPassword:
-      !admin.confirmPassword || admin.password !== admin.confirmPassword,
+  // ================= DATE =================
+  // Account-created date, localised to the active language.
+  const formatJoinedDate = (value) => {
+    if (!value) return "—";
+    const d = new Date(value);
+    if (isNaN(d.getTime())) return "—";
+    return d.toLocaleDateString(i18n.language === "si" ? "si-LK" : "en-GB", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    });
   };
-  const showAdminError = (f) => adminSubmitted && adminErrors[f];
 
-  const bindAdmin = (field) => ({
-    value: admin[field],
-    onChange: (e) => setAdmin((a) => ({ ...a, [field]: e.target.value })),
-    error: showAdminError(field),
+  // ================= CHIP =================
+  const statusChip = (status) => {
+    const map = {
+      active: "success",
+      pending: "warning",
+      suspended: "error",
+    };
+
+    return (
+      <Chip
+        label={t(`all_users_page.status_${status}`)}
+        color={map[status]}
+        size="small"
+      />
+    );
+  };
+  // Add Admin Modal Logic
+
+  const [showAddAdminModal, setShowAddAdminModal] = useState(false);
+
+  const [adminData, setAdminData] = useState({
+    first_name: "",
+    last_name: "",
+    email: "",
+    phone: "",
+    password: "",
+    confirmPassword: "",
+    role: "admin",
+    showPassword: false,
+    isValidFirstName: true,
+    isValidLastName: true,
+    isValidEmail: true,
+    isValidContactNo: true,
+    isValidPassword: true,
+    passwordMatch: true,
   });
 
-  const closeAdmin = () => {
-    setAdminOpen(false);
-    setAdmin(emptyAdmin);
-    setAdminSubmitted(false);
+  const handleAddAdminModalOpen = () => {
+    setAdminData({
+      first_name: "",
+      last_name: "",
+      email: "",
+      phone: "",
+      password: "",
+      confirmPassword: "",
+      role: "admin",
+      showPassword: false,
+      isValidFirstName: true,
+      isValidLastName: true,
+      isValidEmail: true,
+      isValidContactNo: true,
+      isValidPassword: true,
+      passwordMatch: true,
+    });
+    setShowAddAdminModal(true);
   };
 
-  const handleCreateAdmin = async (e) => {
-    e.preventDefault();
-    setAdminSubmitted(true);
-    if (Object.values(adminErrors).some(Boolean)) return;
+  const handleAdminChange = (field, value) => {
+    let update = { [field]: value };
 
-    setBusy(true);
-    const res = await registerUser({
-      first_name: admin.first_name.trim(),
-      last_name: admin.last_name.trim(),
-      email: admin.email.trim(),
-      phone: admin.phone.trim(),
-      password: admin.password,
+    switch (field) {
+      case "first_name":
+        update.isValidFirstName = /^[a-zA-Z]+$/.test(value);
+        break;
+      case "last_name":
+        update.isValidLastName = /^[a-zA-Z]+$/.test(value);
+        break;
+      case "email":
+        update.isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+        break;
+      case "phone":
+        update.isValidContactNo = /^\d{10}$/.test(value);
+        break;
+      case "password":
+        update.isValidPassword =
+          /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/.test(
+            value,
+          );
+        update.passwordMatch = value === adminData.confirmPassword;
+        break;
+      case "confirmPassword":
+        update.passwordMatch = value === adminData.password;
+        break;
+      default:
+        break;
+    }
+
+    setAdminData({ ...adminData, ...update });
+  };
+
+  const handleAdminFormSubmit = async () => {
+    const isFirstNameValid =
+      /^[a-zA-Z]+$/.test(adminData.first_name) &&
+      adminData.first_name.length > 0;
+    const isLastNameValid =
+      /^[a-zA-Z]+$/.test(adminData.last_name) && adminData.last_name.length > 0;
+    const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminData.email);
+    const isContactNoValid = /^\d{10}$/.test(adminData.phone);
+    const isPasswordValid =
+      /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/.test(
+        adminData.password,
+      );
+    const matchPassword = adminData.password === adminData.confirmPassword;
+
+    // Update the state with validation results
+    setAdminData({
+      ...adminData,
+      isValidFirstName: isFirstNameValid,
+      isValidLastName: isLastNameValid,
+      isValidEmail: isEmailValid,
+      isValidContactNo: isContactNoValid,
+      isValidPassword: isPasswordValid,
+      passwordMatch: matchPassword,
       role: "admin",
     });
-    setBusy(false);
 
-    if (res.success) {
-      notify(t("all_users_page.admin_create_success"));
-      closeAdmin();
-      fetchUsers(); // new admin appears in the list straight away
-    } else {
-      notify(res.message || t("all_users_page.admin_create_error"), "error");
+    if (
+      !isFirstNameValid ||
+      !isLastNameValid ||
+      !isEmailValid ||
+      !isContactNoValid ||
+      !isPasswordValid ||
+      !matchPassword
+    ) {
+      setSnackbar({
+        open: true,
+        message: t("all_users_page.validation_error"),
+        severity: "error",
+      });
+      return;
+    }
+
+    setLoading(true);
+
+    // Proceed with admin creation if all validations pass
+    try {
+      const result = await registerUser(adminData);
+      if (result.success) {
+        setSnackbar({
+          open: true,
+          message: t("all_users_page.admin_create_success"),
+          severity: "success",
+        });
+        setTimeout(() => {
+          setShowAddAdminModal(false);
+          setLoading(false);
+        }, 2500);
+      } else {
+        setLoading(false);
+        setSnackbar({
+          open: true,
+          message: t("all_users_page.admin_create_error"),
+          severity: "error",
+        });
+      }
+    } catch (error) {
+      setLoading(false);
+      setSnackbar({
+        open: true,
+        message: t("all_users_page.admin_create_server_error"),
+        severity: "error",
+      });
     }
   };
 
-  const SortIcon =
-    sort.order === "asc" ? ArrowUpwardRounded : ArrowDownwardRounded;
+  const sendReminder = async (e, user) => {
+    e.stopPropagation();
+
+    const shareUrl = `${AppConst.FRONTEND_BASE_URL}verify/${user.email_verification_token}`;
+    const shareTitle = t("all_users_page.share_email_title");
+
+    // The bilingual message
+    const reminderMessage = `Hi ${user.first_name || ""},
+
+We noticed you haven't activated your account on Agri Link Services Marketplace yet. 
+Agri Link Services Marketplace හි ඔබගේ ගිණුම තවමත් සක්‍රිය කර නොමැති බව අපට දන්වන්නට අවශ්‍යයි.
+
+Please click the link below to verify your account and start exploring:
+ඔබගේ ගිණුම සක්‍රිය කර අපගේ සේවාවන් භාවිත කිරීමට කරුණාකර පහත සබැඳිය ක්ලික් කරන්න:
+
+Thank you / ස්තුතියි,
+The Agri Link Team
+`;
+
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: shareTitle,
+          text: reminderMessage,
+          url: shareUrl,
+        });
+        return;
+      } catch (error) {
+        if (error.name !== "AbortError") {
+          setSnackbar({
+            open: true,
+            severity: "error",
+            message: t("share_component.error"),
+          });
+        }
+        return;
+      }
+    }
+
+    // 3. Try Modern Clipboard API Fallback
+    if (navigator.clipboard && window.isSecureContext) {
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        setSnackbar({
+          open: true,
+          severity: "success",
+          message: t("share_component.copied"),
+        });
+        return;
+      } catch (err) {
+        /* silent fail */
+      }
+    }
+
+    // 4. Robust Legacy Textarea Fallback
+    try {
+      const textArea = document.createElement("textarea");
+      textArea.value = shareUrl;
+      textArea.style.position = "fixed";
+      textArea.style.top = "0";
+      textArea.style.left = "0";
+      textArea.style.opacity = "0";
+      document.body.appendChild(textArea);
+      textArea.focus();
+      textArea.select();
+      const successful = document.execCommand("copy");
+      document.body.removeChild(textArea);
+
+      if (successful) {
+        setSnackbar({
+          open: true,
+          severity: "success",
+          message: t("share_component.copied"),
+        });
+      } else {
+        throw new Error("Copy command execution failed.");
+      }
+    } catch (err) {
+      setSnackbar({
+        open: true,
+        severity: "error",
+        message: t("share_component.failed_copy"),
+      });
+    }
+  };
 
   return (
-    <AdminLayout
-      title={t("all_users_page.title")}
-      subtitle={t("all_users_page.subtitle")}
-      actions={
-        <Button
-          variant="contained"
-          startIcon={<AddRounded />}
-          onClick={() => setAdminOpen(true)}
+    <>
+      <Box className="allUsers-container" p={2}>
+        <h2>{t("all_users_page.title")}</h2>
+
+        <div className="button-group">
+          <button onClick={handleAddAdminModalOpen} className="button-success">
+            <Add style={{ marginRight: 5 }} />
+            {t("all_users_page.add_admin")}
+          </button>
+        </div>
+
+        {/* TABS */}
+        <Tabs
+          value={tabIndex}
+          onChange={(e, v) => setTabIndex(v)}
+          variant="scrollable"
+          scrollButtons
+          allowScrollButtonsMobile
         >
-          {t("all_users_page.add_admin")}
-        </Button>
-      }
-    >
-      <div className="data-card">
-        <div className="data-toolbar">
-          <Tabs
-            value={tab}
-            onChange={(_e, v) => setTab(v)}
-            variant="scrollable"
-            allowScrollButtonsMobile
-          >
-            {STATUS_TABS.map((s) => (
-              <Tab key={s} label={t(`status.${s}`)} />
-            ))}
-          </Tabs>
+          <Tab label={t("all_users_page.tab_active")} />
+          <Tab label={t("all_users_page.tab_pending")} />
+          <Tab label={t("all_users_page.tab_suspended")} />
+        </Tabs>
+
+        {/* SEARCH + EXPORT */}
+        <Box className="allUsers-actions">
           <TextField
-            className="data-search"
-            placeholder={t("all_users_page.search_label")}
+            className="custom-textfield"
+            size="small"
+            label={t("all_users_page.search_label")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             InputProps={{
               startAdornment: (
                 <InputAdornment position="start">
-                  <SearchRounded fontSize="small" />
+                  <Search />
                 </InputAdornment>
               ),
             }}
           />
-        </div>
+        </Box>
 
-        {loading && <LinearProgress />}
+        {/* TABLE */}
+        <Paper sx={{ mt: 2 }}>
+          <TableContainer>
+            <Table>
+              <TableHead>
+                <TableRow>
+                  <TableCell>{t("all_users_page.table_avatar")}</TableCell>
 
-        <div className="data-scroll">
-          <Table className="data-table">
-            <TableHead>
-              <TableRow>
-                <TableCell>
-                  <button
-                    className="sort-button"
-                    onClick={() => toggleSort("first_name")}
-                  >
-                    {t("all_users_page.table_name")}
-                    {sort.field === "first_name" && <SortIcon />}
-                  </button>
-                </TableCell>
-                <TableCell>{t("all_users_page.table_contact")}</TableCell>
-                <TableCell>{t("all_users_page.table_role")}</TableCell>
-                <TableCell>{t("all_users_page.table_status")}</TableCell>
-                <TableCell align="right">
-                  {t("all_users_page.table_actions")}
-                </TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {!loading && users.length === 0 && (
-                <TableRow className="data-empty">
-                  <TableCell colSpan={5}>
-                    <EmptyState
-                      compact
-                      icon={<PeopleOutline />}
-                      title={t("all_users_page.empty")}
-                    />
+                  <TableCell onClick={() => handleSort("first_name")}>
+                    {t("all_users_page.table_name")}{" "}
+                    {sortField === "first_name" ? (
+                      sortOrder === "asc" ? (
+                        <ArrowUpward />
+                      ) : (
+                        <ArrowDownward />
+                      )
+                    ) : (
+                      <ArrowDownward style={{ opacity: 0.3 }} />
+                    )}
                   </TableCell>
+                  <TableCell>{t("all_users_page.table_email")}</TableCell>
+                  <TableCell>{t("all_users_page.table_contact")}</TableCell>
+                  <TableCell>{t("all_users_page.table_role")}</TableCell>
+                  <TableCell>{t("all_users_page.table_status")}</TableCell>
+                  <TableCell
+                    className="sortable-head"
+                    onClick={() => handleSort("created_at")}
+                  >
+                    {t("all_users_page.table_joined")}{" "}
+                    {sortField === "created_at" ? (
+                      sortOrder === "asc" ? (
+                        <ArrowUpward />
+                      ) : (
+                        <ArrowDownward />
+                      )
+                    ) : (
+                      <ArrowDownward style={{ opacity: 0.3 }} />
+                    )}
+                  </TableCell>
+                  <TableCell>{t("all_users_page.table_actions")}</TableCell>
                 </TableRow>
-              )}
+              </TableHead>
 
-              {users.map((u) => {
-                const isSelf = me?.email === u.email;
-                return (
-                  <TableRow key={u.id}>
-                    <TableCell className="cell-main">
-                      <div
-                        style={{
-                          display: "flex",
-                          gap: 12,
-                          alignItems: "center",
-                        }}
-                      >
+              <TableBody>
+                {users.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={8} align="center">
+                      {t("all_users_page.empty")}
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  users.map((u) => (
+                    <TableRow key={u.id}>
+                      <TableCell>
                         <Avatar
                           src={
-                            u.profile_image ||
-                            AppConst.PROFILE_PLACEHOLDER_IMAGE
+                            u.profile_image
+                              ? u.profile_image
+                              : AppConst.PROFILE_PLACEHOLDER_IMAGE
                           }
                         />
-                        <div className="cell-title">
-                          <strong>
-                            {u.first_name} {u.last_name}
-                          </strong>
-                          <span className="cell-sub">{u.email}</span>
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell data-label={t("all_users_page.table_contact")}>
-                      {u.phone ? <a href={`tel:${u.phone}`}>{u.phone}</a> : "—"}
-                    </TableCell>
-                    <TableCell data-label={t("all_users_page.table_role")}>
-                      <span className="role-chip">
-                        {t(`roles.${u.role}`, { defaultValue: u.role })}
-                      </span>
-                    </TableCell>
-                    <TableCell data-label={t("all_users_page.table_status")}>
-                      <StatusChip status={u.status} />
-                    </TableCell>
-                    <TableCell>
-                      <div className="cell-actions">
-                        {u.status === "pending" &&
-                          u.email_verification_token && (
-                            <Tooltip
-                              title={t("all_users_page.tooltip_send_reminder")}
-                            >
-                              <IconButton
-                                className="icon-btn"
-                                onClick={() => sendReminder(u)}
-                              >
-                                <ForwardToInboxOutlined fontSize="small" />
-                              </IconButton>
-                            </Tooltip>
-                          )}
+                      </TableCell>
 
-                        {u.status === "suspended" ? (
-                          <Tooltip title={t("all_users_page.tooltip_activate")}>
-                            <span>
-                              <IconButton
-                                className="icon-btn success"
-                                disabled={busy}
-                                onClick={() => changeStatus(u, "active")}
-                              >
-                                <CheckCircleOutline fontSize="small" />
-                              </IconButton>
-                            </span>
-                          </Tooltip>
-                        ) : (
+                      <TableCell>
+                        {u.first_name} {u.last_name}
+                      </TableCell>
+
+                      <TableCell>{u.email}</TableCell>
+                      <TableCell>{u.phone}</TableCell>
+                      <TableCell>{u.role}</TableCell>
+                      <TableCell>{statusChip(u.status)}</TableCell>
+
+                      <TableCell className="cell-joined">
+                        {formatJoinedDate(u.created_at)}
+                      </TableCell>
+
+                      <TableCell>
+                        {u.status !== "suspended" ? (
                           <Tooltip
                             title={
-                              isSelf
+                              myData?.email === u.email
                                 ? t("all_users_page.tooltip_self_suspend")
                                 : t("all_users_page.tooltip_suspend")
                             }
                           >
                             <span>
                               <IconButton
-                                className="icon-btn danger"
-                                disabled={isSelf || busy}
-                                onClick={() => setSuspendUser(u)}
+                                disabled={myData?.email === u.email}
+                                color="secondary"
+                                onClick={() =>
+                                  handleStatusChange(u.id, u.email, "suspended")
+                                }
                               >
-                                <BlockRounded fontSize="small" />
+                                <Block color="error" />
                               </IconButton>
                             </span>
                           </Tooltip>
+                        ) : (
+                          <Tooltip title={t("all_users_page.tooltip_activate")}>
+                            <IconButton
+                              onClick={() =>
+                                handleStatusChange(u.id, u.email, "active")
+                              }
+                            >
+                              <CheckCircle color="success" />
+                            </IconButton>
+                          </Tooltip>
                         )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
 
-        <TablePagination
-          component="div"
-          count={total}
-          page={page}
-          rowsPerPage={rowsPerPage}
-          rowsPerPageOptions={[10, 25, 50]}
-          onPageChange={(_e, p) => setPage(p)}
-          onRowsPerPageChange={(e) =>
-            setRowsPerPage(parseInt(e.target.value, 10))
-          }
-          labelRowsPerPage={t("common.rows_per_page")}
-        />
-      </div>
+                        {u.status === "pending" && (
+                          <Tooltip
+                            title={t("all_users_page.tooltip_send_reminder")}
+                          >
+                            <IconButton onClick={(e) => sendReminder(e, u)}>
+                              <Message color="info" />
+                            </IconButton>
+                          </Tooltip>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
 
-      <ConfirmDialog
-        open={!!suspendUser}
-        title={t("all_users_page.suspend_title")}
-        message={t("all_users_page.suspend_message", {
-          name: `${suspendUser?.first_name || ""} ${suspendUser?.last_name || ""}`.trim(),
-        })}
-        confirmLabel={t("all_users_page.tooltip_suspend")}
-        onConfirm={() => changeStatus(suspendUser, "suspended")}
-        onClose={() => setSuspendUser(null)}
-        busy={busy}
-      />
+          {/* PAGINATION */}
+          <TablePagination
+            component="div"
+            count={total}
+            page={page}
+            rowsPerPage={rowsPerPage}
+            onPageChange={(e, p) => setPage(p)}
+            onRowsPerPageChange={(e) => {
+              setRowsPerPage(parseInt(e.target.value, 10));
+              setPage(0);
+            }}
+          />
+        </Paper>
+      </Box>
 
-      {/* ================= ADD ADMIN ================= */}
-      <Dialog
-        open={adminOpen}
-        onClose={busy ? undefined : closeAdmin}
-        fullWidth
-        maxWidth="sm"
-      >
-        <form onSubmit={handleCreateAdmin} noValidate>
-          <DialogTitle>
-            {t("all_users_page.modal_title")}
-            <IconButton
-              onClick={closeAdmin}
-              aria-label={t("common.close")}
-              sx={{ position: "absolute", right: 12, top: 12 }}
-            >
-              <Close />
-            </IconButton>
-          </DialogTitle>
-          <DialogContent>
-            <div className="form-grid" style={{ paddingTop: 6 }}>
+      {/* Add Admin Modal */}
+      <Modal open={showAddAdminModal}>
+        <div className="add-admin-modal">
+          <IconButton
+            onClick={() => setShowAddAdminModal(false)}
+            style={{
+              position: "absolute",
+              right: 10,
+              top: 10,
+              color: "var(--muted-color)",
+            }}
+          >
+            <Close />
+          </IconButton>
+          <h2 className="modal-title">{t("all_users_page.modal_title")}</h2>
+          <div className="form-row-modal">
+            <div className="input-container">
               <TextField
+                className="custom-textfield"
+                size="small"
                 label={t("all_users_page.first_name")}
-                {...bindAdmin("first_name")}
+                value={adminData.first_name}
+                onChange={(e) =>
+                  handleAdminChange("first_name", e.target.value)
+                }
+                fullWidth
+                margin="normal"
+                variant="outlined"
+                error={!adminData.isValidFirstName}
                 helperText={
-                  showAdminError("first_name")
+                  !adminData.isValidFirstName
                     ? t("all_users_page.first_name_error")
                     : ""
                 }
+                required
+                InputProps={{
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <Person />
+                    </InputAdornment>
+                  ),
+                }}
               />
+            </div>
+
+            <div className="input-container">
               <TextField
+                className="custom-textfield"
+                size="small"
                 label={t("all_users_page.last_name")}
-                {...bindAdmin("last_name")}
+                value={adminData.last_name}
+                onChange={(e) => handleAdminChange("last_name", e.target.value)}
+                fullWidth
+                margin="normal"
+                variant="outlined"
+                error={!adminData.isValidLastName}
                 helperText={
-                  showAdminError("last_name")
+                  !adminData.isValidLastName
                     ? t("all_users_page.last_name_error")
                     : ""
                 }
+                required
+                InputProps={{
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <Person />
+                    </InputAdornment>
+                  ),
+                }}
               />
+            </div>
+          </div>
+
+          <div className="form-row-modal">
+            <div className="input-container">
               <TextField
+                className="custom-textfield"
+                size="small"
                 label={t("all_users_page.email")}
-                type="email"
-                {...bindAdmin("email")}
+                value={adminData.email}
+                onChange={(e) => handleAdminChange("email", e.target.value)}
+                fullWidth
+                margin="normal"
+                variant="outlined"
+                error={!adminData.isValidEmail}
+                required
                 helperText={
-                  showAdminError("email") ? t("all_users_page.email_error") : ""
+                  !adminData.isValidEmail ? t("all_users_page.email_error") : ""
                 }
+                InputProps={{
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <Email />
+                    </InputAdornment>
+                  ),
+                  // endAdornment: adminData.isValidEmail ? (
+                  //   <InputAdornment position="end">
+                  //     <span style={{ color: "green" }}>✔</span>
+                  //   </InputAdornment>
+                  // ) : null,
+                }}
               />
+            </div>
+
+            <div className="input-container">
               <TextField
+                className="custom-textfield"
+                size="small"
                 label={t("all_users_page.contact_no")}
-                inputMode="numeric"
-                {...bindAdmin("phone")}
-                onChange={(e) =>
-                  setAdmin((a) => ({
-                    ...a,
-                    phone: e.target.value.replace(/\D/g, "").slice(0, 10),
-                  }))
-                }
+                value={adminData.phone}
+                onChange={(e) => handleAdminChange("phone", e.target.value)}
+                fullWidth
+                margin="normal"
+                variant="outlined"
+                error={!adminData.isValidContactNo}
                 helperText={
-                  showAdminError("phone")
+                  !adminData.isValidContactNo
                     ? t("all_users_page.contact_error")
                     : ""
                 }
+                required
+                InputProps={{
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <Phone />
+                    </InputAdornment>
+                  ),
+                }}
               />
-              {/* Value is bound to `password` (it was `newPassword`, so typing showed nothing) */}
-              <PasswordField
+            </div>
+          </div>
+
+          <div className="form-row-modal">
+            <div className="input-container">
+              <TextField
+                className="custom-textfield"
+                size="small"
                 label={t("all_users_page.new_password")}
-                autoComplete="new-password"
-                {...bindAdmin("password")}
+                type={adminData.showPassword ? "text" : "password"}
+                value={adminData.newPassword}
+                onChange={(e) => handleAdminChange("password", e.target.value)}
+                fullWidth
+                margin="normal"
+                variant="outlined"
+                error={!adminData.isValidPassword}
                 helperText={
-                  showAdminError("password")
+                  !adminData.isValidPassword
                     ? t("all_users_page.password_error")
                     : ""
                 }
+                required
+                InputProps={{
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <Lock />
+                    </InputAdornment>
+                  ),
+                  endAdornment: (
+                    <InputAdornment position="end">
+                      <IconButton
+                        onClick={() =>
+                          handleAdminChange(
+                            "showPassword",
+                            !adminData.showPassword,
+                          )
+                        }
+                      >
+                        {adminData.showPassword ? (
+                          <Visibility />
+                        ) : (
+                          <VisibilityOff />
+                        )}
+                      </IconButton>
+                    </InputAdornment>
+                  ),
+                }}
               />
-              <PasswordField
+            </div>
+            <div className="input-container">
+              <TextField
+                size="small"
+                className="custom-textfield"
                 label={t("all_users_page.confirm_password")}
-                autoComplete="new-password"
-                showToggle={false}
-                {...bindAdmin("confirmPassword")}
+                type={adminData.showPassword ? "text" : "password"}
+                value={adminData.confirmPassword}
+                onChange={(e) =>
+                  handleAdminChange("confirmPassword", e.target.value)
+                }
+                fullWidth
+                margin="normal"
+                variant="outlined"
+                error={!adminData.passwordMatch}
                 helperText={
-                  showAdminError("confirmPassword")
+                  !adminData.passwordMatch
                     ? t("all_users_page.confirm_password_error")
                     : ""
                 }
+                required
+                InputProps={{
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <Lock />
+                    </InputAdornment>
+                  ),
+                }}
               />
-              <div className="span-2">
-                <PasswordRules value={admin.password} />
-              </div>
             </div>
-          </DialogContent>
-          <DialogActions sx={{ px: 3, pb: 2.5 }}>
-            <Button color="inherit" onClick={closeAdmin} disabled={busy}>
+          </div>
+
+          <div className="button-group">
+            <button onClick={handleAdminFormSubmit} className="button-success">
+              {t("all_users_page.save")}
+            </button>
+
+            <button
+              onClick={() => setShowAddAdminModal(false)}
+              className="button-error"
+            >
               {t("all_users_page.cancel")}
-            </Button>
-            <Button type="submit" variant="contained" disabled={busy}>
-              {t("all_users_page.create_admin")}
-            </Button>
-          </DialogActions>
-        </form>
-      </Dialog>
-    </AdminLayout>
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      <LoadingSpinner open={loading} />
+
+      <CustomSnackbar {...snackbar} onClose={handleClose} />
+    </>
   );
 };
 
