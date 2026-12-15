@@ -581,6 +581,7 @@
         "table_contact": "දුරකථන අංකය",
         "table_role": "භූමිකාව",
         "table_status": "තත්වය",
+        "table_joined": "එක් වූ දිනය",
         "table_actions": "ක්‍රියාමාර්ග",
         "empty": "පරිශීලකයින් කිසිවක් හමු නොවීය.",
         "tooltip_suspend": "අත්හිටුවන්න",

@@ -71,7 +71,7 @@ const emptyAdmin = {
 };
 
 const AllUsers = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const notify = useNotify();
   const { user: me } = useAuth();
 
@@ -139,6 +139,18 @@ const AllUsers = () => {
       field,
       order: s.field === field && s.order === "asc" ? "desc" : "asc",
     }));
+
+  // Account-created date, localised to the active language.
+  const formatJoinedDate = (value) => {
+    if (!value) return "—";
+    const d = new Date(value);
+    if (isNaN(d.getTime())) return "—";
+    return d.toLocaleDateString(i18n.language === "si" ? "si-LK" : "en-GB", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    });
+  };
 
   /* ================= REMINDER ================= */
   const sendReminder = async (u) => {
@@ -266,6 +278,15 @@ const AllUsers = () => {
                 <TableCell>{t("all_users_page.table_contact")}</TableCell>
                 <TableCell>{t("all_users_page.table_role")}</TableCell>
                 <TableCell>{t("all_users_page.table_status")}</TableCell>
+                <TableCell>
+                  <button
+                    className="sort-button"
+                    onClick={() => toggleSort("created_at")}
+                  >
+                    {t("all_users_page.table_joined")}
+                    {sort.field === "created_at" && <SortIcon />}
+                  </button>
+                </TableCell>
                 <TableCell align="right">
                   {t("all_users_page.table_actions")}
                 </TableCell>
@@ -274,7 +295,7 @@ const AllUsers = () => {
             <TableBody>
               {!loading && users.length === 0 && (
                 <TableRow className="data-empty">
-                  <TableCell colSpan={5}>
+                  <TableCell colSpan={6}>
                     <EmptyState
                       compact
                       icon={<PeopleOutline />}
@@ -320,6 +341,9 @@ const AllUsers = () => {
                     </TableCell>
                     <TableCell data-label={t("all_users_page.table_status")}>
                       <StatusChip status={u.status} />
+                    </TableCell>
+                    <TableCell className="cell-joined">
+                      {formatJoinedDate(u.created_at)}
                     </TableCell>
                     <TableCell>
                       <div className="cell-actions">

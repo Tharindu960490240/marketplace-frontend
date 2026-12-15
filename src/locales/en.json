@@ -581,6 +581,7 @@
         "table_contact": "Phone Number",
         "table_role": "Role",
         "table_status": "Status",
+        "table_joined": "Joined",
         "table_actions": "Actions",
         "empty": "No users found.",
         "tooltip_suspend": "Suspend User",
