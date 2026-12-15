@@ -138,18 +138,6 @@
   vertical-align: middle;
 }
 
-/* Clickable (sortable) header + the joined-date cell */
-.allUsers-container .sortable-head {
-  cursor: pointer;
-  white-space: nowrap;
-  user-select: none;
-}
-
-.allUsers-container .cell-joined {
-  white-space: nowrap;
-  color: var(--muted-color, var(--text-color));
-}
-
 /* ===============================
    AVATAR
 =============================== */
